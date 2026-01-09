@@ -1,0 +1,39 @@
+/* Directivas de Tailwind CSS */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Estilos Globales del Proyecto */
+body {
+    /* Fuente definida en tailwind.config.js */
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    /* Color de fondo suave (brand.gray) para reducir fatiga visual */
+    background-color: #F3F4F6; 
+    color: #1F2937; /* brand.dark */
+}
+
+/* Personalización de la barra de desplazamiento (Scrollbar) */
+/* Para navegadores basados en WebKit (Chrome, Edge, Safari) */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1; /* Gris suave */
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8; /* Gris más oscuro al pasar el mouse */
+}
+
+/* Clases de utilidad personalizadas (si fueran necesarias) */
+.zoom-btn-shadow {
+    box-shadow: 0 4px 14px 0 rgba(59, 130, 246, 0.39);
+}
