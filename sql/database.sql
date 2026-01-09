@@ -1,5 +1,10 @@
--- CREACIÓN DE LA BASE DE DATOS
-IF NOT EXISTS(SELECT * FROM sys.databases WHERE name = 'usabilidad')
+/* =========================================================
+   BASE DE DATOS: usabilidad
+   SCRIPT COMPLETO Y CORREGIDO – SQL SERVER
+========================================================= */
+
+-- 1. CREAR BASE DE DATOS (SI NO EXISTE)
+IF DB_ID('usabilidad') IS NULL
 BEGIN
     CREATE DATABASE usabilidad;
 END
@@ -8,175 +13,268 @@ GO
 USE usabilidad;
 GO
 
--- 1. TABLA USUARIOS (Centraliza el login para manejar roles y seguridad)
-IF OBJECT_ID('dbo.Usuarios', 'U') IS NOT NULL DROP TABLE dbo.Usuarios;
+/* =========================================================
+   2. ELIMINAR TABLAS (ORDEN CORRECTO POR CLAVES FORÁNEAS)
+========================================================= */
+DROP TABLE IF EXISTS Test_Ansiedad;
+DROP TABLE IF EXISTS Citas;
+DROP TABLE IF EXISTS Emociones;
+DROP TABLE IF EXISTS Evaluaciones;
+DROP TABLE IF EXISTS Asignaciones;
+DROP TABLE IF EXISTS Actividades;
+DROP TABLE IF EXISTS Pacientes;
+DROP TABLE IF EXISTS Psicologos;
+DROP TABLE IF EXISTS Administradores;
+DROP TABLE IF EXISTS Usuarios;
+GO
+
+/* =========================================================
+   3. TABLA USUARIOS
+========================================================= */
 CREATE TABLE Usuarios (
     id_usuario INT IDENTITY(1,1) PRIMARY KEY,
     email VARCHAR(100) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL, -- Se almacenará encriptada
-    rol VARCHAR(20) NOT NULL CHECK (rol IN ('admin', 'psicologo', 'paciente')),
+    password_hash VARCHAR(255) NOT NULL,
+    rol VARCHAR(20) NOT NULL
+        CHECK (rol IN ('admin', 'psicologo', 'paciente')),
     fecha_creacion DATETIME DEFAULT GETDATE()
 );
 GO
 
--- 2. TABLA ADMINISTRADORES
-IF OBJECT_ID('dbo.Administradores', 'U') IS NOT NULL DROP TABLE dbo.Administradores;
+/* =========================================================
+   4. TABLA ADMINISTRADORES
+========================================================= */
 CREATE TABLE Administradores (
     id_admin INT IDENTITY(1,1) PRIMARY KEY,
     id_usuario INT NOT NULL,
     nombre_completo VARCHAR(100) NOT NULL,
-    FOREIGN KEY (id_usuario) REFERENCES Usuarios(id_usuario) ON DELETE CASCADE
+    FOREIGN KEY (id_usuario)
+        REFERENCES Usuarios(id_usuario)
+        ON DELETE CASCADE
 );
 GO
 
--- 3. TABLA PSICOLOGOS (Incluye especialidad y contacto según Moqups)
-IF OBJECT_ID('dbo.Psicologos', 'U') IS NOT NULL DROP TABLE dbo.Psicologos;
+/* =========================================================
+   5. TABLA PSICÓLOGOS
+========================================================= */
 CREATE TABLE Psicologos (
     id_psicologo INT IDENTITY(1,1) PRIMARY KEY,
     id_usuario INT NOT NULL,
     nombre_completo VARCHAR(100) NOT NULL,
     especialidad VARCHAR(100) DEFAULT 'Psicología Clínica',
-    whatsapp VARCHAR(20) NULL, -- Para el botón de contacto [cite: 109]
-    zoom_personal_link VARCHAR(255) NULL, -- Enlace recurrente o base
-    descripcion TEXT NULL,
-    FOREIGN KEY (id_usuario) REFERENCES Usuarios(id_usuario) ON DELETE CASCADE
+    whatsapp VARCHAR(20),
+    zoom_personal_link VARCHAR(255),
+    descripcion VARCHAR(MAX),
+    FOREIGN KEY (id_usuario)
+        REFERENCES Usuarios(id_usuario)
+        ON DELETE CASCADE
 );
 GO
 
--- 4. TABLA PACIENTES (ESTUDIANTES)
-IF OBJECT_ID('dbo.Pacientes', 'U') IS NOT NULL DROP TABLE dbo.Pacientes;
+/* =========================================================
+   6. TABLA PACIENTES
+========================================================= */
 CREATE TABLE Pacientes (
     id_paciente INT IDENTITY(1,1) PRIMARY KEY,
     id_usuario INT NOT NULL,
     nombre_completo VARCHAR(100) NOT NULL,
-    carrera VARCHAR(100) NULL,
-    nivel_ansiedad_inicial VARCHAR(50) NULL, -- Resultado del Test Inicial
-    id_psicologo_asignado INT NULL, -- Relación directa paciente-psicólogo [cite: 141]
-    FOREIGN KEY (id_usuario) REFERENCES Usuarios(id_usuario) ON DELETE CASCADE,
-    FOREIGN KEY (id_psicologo_asignado) REFERENCES Psicologos(id_psicologo)
+    carrera VARCHAR(100),
+    nivel_ansiedad_inicial VARCHAR(50),
+    id_psicologo_asignado INT,
+    FOREIGN KEY (id_usuario)
+        REFERENCES Usuarios(id_usuario)
+        ON DELETE CASCADE,
+    FOREIGN KEY (id_psicologo_asignado)
+        REFERENCES Psicologos(id_psicologo)
 );
 GO
 
--- 5. TABLA ACTIVIDADES (Catálogo de tareas como "Diario de Gratitud", "Respiración") [cite: 60]
-IF OBJECT_ID('dbo.Actividades', 'U') IS NOT NULL DROP TABLE dbo.Actividades;
+/* =========================================================
+   7. TABLA ACTIVIDADES
+========================================================= */
 CREATE TABLE Actividades (
     id_actividad INT IDENTITY(1,1) PRIMARY KEY,
     titulo VARCHAR(100) NOT NULL,
-    descripcion TEXT NOT NULL,
-    tipo VARCHAR(50) NOT NULL, -- 'Lectura', 'Ejercicio', 'Escritura'
+    descripcion VARCHAR(MAX) NOT NULL,
+    tipo VARCHAR(50) NOT NULL,
     duracion_estimada_min INT DEFAULT 15
 );
 GO
 
--- 6. TABLA ASIGNACIONES (Tareas asignadas por el psicólogo al estudiante) [cite: 41]
-IF OBJECT_ID('dbo.Asignaciones', 'U') IS NOT NULL DROP TABLE dbo.Asignaciones;
+/* =========================================================
+   8. TABLA ASIGNACIONES
+========================================================= */
 CREATE TABLE Asignaciones (
     id_asignacion INT IDENTITY(1,1) PRIMARY KEY,
     id_paciente INT NOT NULL,
     id_psicologo INT NOT NULL,
     id_actividad INT NOT NULL,
     fecha_asignacion DATETIME DEFAULT GETDATE(),
-    estado VARCHAR(20) DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'completado')),
-    comentario_paciente TEXT NULL, -- Feedback del estudiante al completar
+    estado VARCHAR(20) DEFAULT 'pendiente'
+        CHECK (estado IN ('pendiente', 'completado')),
+    comentario_paciente VARCHAR(MAX),
     FOREIGN KEY (id_paciente) REFERENCES Pacientes(id_paciente),
     FOREIGN KEY (id_psicologo) REFERENCES Psicologos(id_psicologo),
     FOREIGN KEY (id_actividad) REFERENCES Actividades(id_actividad)
 );
 GO
 
--- 7. TABLA EVALUACIONES (Calificación del psicólogo sobre una actividad)
-IF OBJECT_ID('dbo.Evaluaciones', 'U') IS NOT NULL DROP TABLE dbo.Evaluaciones;
+/* =========================================================
+   9. TABLA EVALUACIONES
+========================================================= */
 CREATE TABLE Evaluaciones (
     id_evaluacion INT IDENTITY(1,1) PRIMARY KEY,
     id_asignacion INT NOT NULL,
-    nota INT CHECK (nota >= 0 AND nota <= 10),
-    observacion_clinica TEXT NULL,
+    nota INT CHECK (nota BETWEEN 0 AND 10),
+    observacion_clinica VARCHAR(MAX),
     fecha_evaluacion DATETIME DEFAULT GETDATE(),
-    FOREIGN KEY (id_asignacion) REFERENCES Asignaciones(id_asignacion)
+    FOREIGN KEY (id_asignacion)
+        REFERENCES Asignaciones(id_asignacion)
 );
 GO
 
--- 8. TABLA EMOCIONES (Registro diario "¿Cómo te sientes hoy?") [cite: 45]
-IF OBJECT_ID('dbo.Emociones', 'U') IS NOT NULL DROP TABLE dbo.Emociones;
+/* =========================================================
+   10. TABLA EMOCIONES
+========================================================= */
 CREATE TABLE Emociones (
     id_emocion INT IDENTITY(1,1) PRIMARY KEY,
     id_paciente INT NOT NULL,
-    emocion VARCHAR(50) NOT NULL, -- 'Feliz', 'Triste', 'Ansioso', 'Enojado', 'Neutro'
-    nota_opcional TEXT NULL,
+    emocion VARCHAR(50) NOT NULL,
+    nota_opcional VARCHAR(MAX),
     fecha_registro DATETIME DEFAULT GETDATE(),
-    FOREIGN KEY (id_paciente) REFERENCES Pacientes(id_paciente)
+    FOREIGN KEY (id_paciente)
+        REFERENCES Pacientes(id_paciente)
 );
 GO
 
--- 9. TABLA CITAS (Sesiones de Zoom) [cite: 80]
-IF OBJECT_ID('dbo.Citas', 'U') IS NOT NULL DROP TABLE dbo.Citas;
+/* =========================================================
+   11. TABLA CITAS
+========================================================= */
 CREATE TABLE Citas (
     id_cita INT IDENTITY(1,1) PRIMARY KEY,
     id_paciente INT NOT NULL,
     id_psicologo INT NOT NULL,
     fecha_hora DATETIME NOT NULL,
     enlace_zoom VARCHAR(255) NOT NULL,
-    estado VARCHAR(20) DEFAULT 'programada' CHECK (estado IN ('programada', 'finalizada', 'cancelada')),
+    estado VARCHAR(20) DEFAULT 'programada'
+        CHECK (estado IN ('programada', 'finalizada', 'cancelada')),
     FOREIGN KEY (id_paciente) REFERENCES Pacientes(id_paciente),
     FOREIGN KEY (id_psicologo) REFERENCES Psicologos(id_psicologo)
 );
 GO
 
--- 10. TABLA TEST ANSIEDAD (Resultados del test inicial)
-IF OBJECT_ID('dbo.Test_Ansiedad', 'U') IS NOT NULL DROP TABLE dbo.Test_Ansiedad;
+/* =========================================================
+   12. TABLA TEST DE ANSIEDAD
+========================================================= */
 CREATE TABLE Test_Ansiedad (
     id_test INT IDENTITY(1,1) PRIMARY KEY,
     id_paciente INT NOT NULL,
     puntaje_total INT NOT NULL,
-    nivel_detectado VARCHAR(50) NOT NULL, -- 'Leve', 'Moderado', 'Severo'
+    nivel_detectado VARCHAR(50) NOT NULL,
     fecha_realizacion DATETIME DEFAULT GETDATE(),
-    FOREIGN KEY (id_paciente) REFERENCES Pacientes(id_paciente)
+    FOREIGN KEY (id_paciente)
+        REFERENCES Pacientes(id_paciente)
 );
 GO
 
--- =============================================
--- DATOS SEMILLA (SEED DATA)
--- Contraseñas generadas con password_hash('...', PASSWORD_DEFAULT)
--- =============================================
+/* =========================================================
+   13. DATOS SEMILLA
+========================================================= */
 
--- 1. Insertar Usuarios
--- Pass: admin123 -> $2y$10$T8x... (hash simulado para SQL Server, PHP verificará)
--- NOTA: Para este ejercicio, usaremos un hash real de BCRYPT para las claves solicitadas.
--- Hash para 'admin123': $2y$10$4.K8/k.g.e.p.q.r.s.t.u.v.w.x.y.z.A.B.C.D.E.F.G.H.I
--- (Usaré un hash genérico válido para el ejemplo, en PHP crearás usuarios reales)
+INSERT INTO Usuarios (email, password_hash, rol) VALUES
+('admin@usabilidad.com',     'hash_admin',  'admin'),
+('psicologo@usabilidad.com', 'hash_psico',  'psicologo'),
+('estudiante@usabilidad.com','hash_paciente','paciente');
 
-INSERT INTO Usuarios (email, password_hash, rol) VALUES 
-('admin@usabilidad.com', '$2y$10$abcdefghijklmnopqrstuvwxadmin123hash', 'admin'),
-('psicologo@usabilidad.com', '$2y$10$abcdefghijklmnopqrstuvwxpsico123hash', 'psicologo'),
-('estudiante@usabilidad.com', '$2y$10$abcdefghijklmnopqrstuvwxestu123hash', 'paciente');
+DECLARE @idAdmin INT     = (SELECT id_usuario FROM Usuarios WHERE rol='admin');
+DECLARE @idPsico INT     = (SELECT id_usuario FROM Usuarios WHERE rol='psicologo');
+DECLARE @idPaciente INT  = (SELECT id_usuario FROM Usuarios WHERE rol='paciente');
 
--- Obtener IDs (Asumiendo orden de inserción 1, 2, 3)
-DECLARE @idAdmin INT = (SELECT id_usuario FROM Usuarios WHERE email = 'admin@usabilidad.com');
-DECLARE @idPsico INT = (SELECT id_usuario FROM Usuarios WHERE email = 'psicologo@usabilidad.com');
-DECLARE @idEstu INT = (SELECT id_usuario FROM Usuarios WHERE email = 'estudiante@usabilidad.com');
+DECLARE @idAdmin INT;
 
--- 2. Insertar Perfiles
-INSERT INTO Administradores (id_usuario, nombre_completo) VALUES 
-(@idAdmin, 'Administrador General');
+SELECT @idAdmin = id_usuario
+FROM Usuarios
+WHERE email = 'admin@usabilidad.com';
 
-INSERT INTO Psicologos (id_usuario, nombre_completo, especialidad, whatsapp, zoom_personal_link) VALUES 
-(@idPsico, 'Dr. Patricio J.', 'Cognitivo-Conductual', '593999999999', 'https://zoom.us/j/1234567890');
+INSERT INTO Administradores (id_usuario, nombre_completo)
+VALUES (@idAdmin, 'Administrador General');
 
-INSERT INTO Pacientes (id_usuario, nombre_completo, carrera, id_psicologo_asignado) VALUES 
-(@idEstu, 'Sebastián Altamirano', 'Ingeniería de Software', @idPsico);
 
--- 3. Insertar Actividades Base
-INSERT INTO Actividades (titulo, descripcion, tipo) VALUES 
-('Diario de Gratitud', 'Escribe 3 cosas positivas que pasaron hoy.', 'Escritura'),
-('Respiración 4-7-8', 'Técnica de respiración para reducir ansiedad inmediata.', 'Ejercicio'),
-('Técnica Pomodoro', 'Estudiar por 25 min y descansar 5 min.', 'Hábito');
+INSERT INTO Psicologos (id_usuario, nombre_completo, especialidad, whatsapp, zoom_personal_link)
+SELECT 
+    id_usuario,
+    'Dr. Patricio J.',
+    'Cognitivo Conductual',
+    '593999999999',
+    'https://zoom.us/j/123456789'
+FROM Usuarios
+WHERE email = 'psicologo@usabilidad.com';
 
--- 4. Asignar actividad de prueba
+INSERT INTO Pacientes (id_usuario, nombre_completo, carrera, id_psicologo_asignado)
+SELECT 
+    u.id_usuario,
+    'Sebastián Altamirano',
+    'Ingeniería de Software',
+    p.id_psicologo
+FROM Usuarios u
+JOIN Psicologos p 
+    ON p.id_usuario = (
+        SELECT id_usuario 
+        FROM Usuarios 
+        WHERE email = 'psicologo@usabilidad.com'
+    )
+WHERE u.email = 'estudiante@usabilidad.com';
+
+INSERT INTO Actividades (titulo, descripcion, tipo) VALUES
+('Diario de Gratitud', 'Escribe 3 cosas positivas del día', 'Escritura'),
+('Respiración 4-7-8', 'Técnica de respiración', 'Ejercicio'),
+('Pomodoro', '25 minutos estudio, 5 descanso', 'Hábito');
+
 DECLARE @idActividad INT = (SELECT TOP 1 id_actividad FROM Actividades);
-DECLARE @idPacienteProfile INT = (SELECT id_paciente FROM Pacientes WHERE id_usuario = @idEstu);
-DECLARE @idPsicoProfile INT = (SELECT id_psicologo FROM Psicologos WHERE id_usuario = @idPsico);
 
-INSERT INTO Asignaciones (id_paciente, id_psicologo, id_actividad, estado) VALUES 
-(@idPacienteProfile, @idPsicoProfile, @idActividad, 'pendiente');
+INSERT INTO Asignaciones (id_paciente, id_psicologo, id_actividad)
+SELECT 
+    p.id_paciente,
+    ps.id_psicologo,
+    a.id_actividad
+FROM Pacientes p
+JOIN Psicologos ps 
+    ON ps.id_usuario = (
+        SELECT id_usuario 
+        FROM Usuarios 
+        WHERE email = 'psicologo@usabilidad.com'
+    )
+JOIN Actividades a 
+    ON a.titulo = 'Diario de Gratitud'
+WHERE p.nombre_completo = 'Sebastián Altamirano';
 
 GO
+
+------------------------------
+--**************************--
+------------------------------
+
+INSERT INTO Usuarios (email, password_hash, rol)
+VALUES
+('admin@admin.com', 'admin12345', 'admin'),
+('psicologo1@psicologo.com', 'psicologo1', 'psicologo'),
+('estudiante1@estudiante.com', 'estudiante1', 'paciente');
+
+SELECT email, password_hash FROM Usuarios;
+
+UPDATE Usuarios
+SET password_hash = '$2y$10$rx17yrw9qDRS9pFbvbzBJ.ItpAsRsK3dK4EXOPaFCQZrVF2jqkage'
+WHERE email = 'admin@admin.com';
+
+UPDATE Usuarios
+SET password_hash = '$2y$10$XfWWtRxPcr4gX27REs7Co.lnF4I83RTeztr7MA.CAxcaoiO/3lFT2'
+WHERE email = 'psicologo1@psicologo.com';
+
+UPDATE Usuarios
+SET password_hash = '$2y$10$9JjdTwXVBkonsYHO5m3HPONN7ERKfFd5r.F4kopv/Ij7CimRqGWAi'
+WHERE email = 'estudiante1@estudiante.com';
+
+select * from usuarios;
+
+select * from Actividades;
+
